@@ -1,10 +1,19 @@
 export type FonteVideo = { tipo: "arquivo" | "embed"; src: string; provedor: string } | null;
 
 /**
- * Converte o link informado pelo admin em algo reproduzível dentro do portal.
- * O objetivo é sempre manter o aluno no sistema: nada de abrir a página oficial
- * do provedor, nada de download.
+ * Endereço do portal, usado para o YouTube aceitar o player incorporado
+ * (evita o erro 153). No navegador usa o próprio domínio; no servidor usa a
+ * variável de ambiente, se existir.
  */
+function origemDoPortal(): string {
+  if (typeof window !== "undefined" && window.location?.origin) return window.location.origin;
+  const env =
+    typeof process !== "undefined"
+      ? process.env?.NEXT_PUBLIC_SITE_URL || process.env?.VITE_SITE_URL || ""
+      : "";
+  return env.replace(/\/+$/, "");
+}
+
 /**
  * Extrai a URL do player a partir de um código de incorporação (<iframe ... src="...">).
  * Aceita também scripts de player que tragam um atributo src/data-src com http(s).
@@ -27,6 +36,11 @@ export function pareceEmbedCode(texto: string | null | undefined) {
   return !!texto && /<\s*(iframe|script|div)/i.test(texto);
 }
 
+/**
+ * Converte o link informado pelo admin em algo reproduzível dentro do portal.
+ * O objetivo é sempre manter o aluno no sistema: nada de abrir a página oficial
+ * do provedor, nada de download.
+ */
 export function fonteVideo(url: string | null | undefined): FonteVideo {
   if (!url) return null;
   let link = url.trim();
@@ -41,15 +55,26 @@ export function fonteVideo(url: string | null | undefined): FonteVideo {
   // Arquivo direto
   if (/\.(mp4|webm|ogg|ogv|mov|m4v)(\?|$)/i.test(link)) return { tipo: "arquivo", src: link, provedor: "arquivo" };
 
-  // YouTube (domínio sem cookies, sem vídeos relacionados de outros canais)
+  // YouTube (domínio sem cookies; origin/widget_referrer evitam o erro 153)
   const yt = link.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/|v\/)|youtu\.be\/)([\w-]{6,})/i,
+    /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|live\/|shorts\/|v\/)|youtu\.be\/)([\w-]{6,})/i,
   );
   if (yt) {
+    const origem = origemDoPortal();
+    const params = new URLSearchParams({
+      rel: "0",
+      playsinline: "1",
+      iv_load_policy: "3",
+      enablejsapi: "1",
+    });
+    if (origem) {
+      params.set("origin", origem);
+      params.set("widget_referrer", origem);
+    }
     return {
       tipo: "embed",
       provedor: "youtube",
-      src: `https://www.youtube-nocookie.com/embed/${yt[1]}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&enablejsapi=1`,
+      src: `https://www.youtube-nocookie.com/embed/${yt[1]}?${params.toString()}`,
     };
   }
 
@@ -76,7 +101,9 @@ export function fonteVideo(url: string | null | undefined): FonteVideo {
 
   // Dropbox -> stream direto
   if (/dropbox\.com\//i.test(link)) {
-    const direto = link.replace(/[?&]dl=\d/i, "").replace("www.dropbox.com", "dl.dropboxusercontent.com");
+    const direto = link
+      .replace(/[?&]dl=\d/i, "")
+      .replace(/^https?:\/\/(?:www\.)?dropbox\.com/i, "https://dl.dropboxusercontent.com");
     return { tipo: "arquivo", src: `${direto}${direto.includes("?") ? "&" : "?"}raw=1`, provedor: "dropbox" };
   }
 
@@ -104,7 +131,7 @@ export function fonteVideo(url: string | null | undefined): FonteVideo {
     return { tipo: "embed", provedor: "panda", src: link };
   }
 
-  // Vturb / Panda / Bunny e afins já entregam um link de player: usa como está.
+  // Vturb / Bunny e afins já entregam um link de player: usa como está.
   return { tipo: "embed", provedor: "outro", src: link };
 }
 
