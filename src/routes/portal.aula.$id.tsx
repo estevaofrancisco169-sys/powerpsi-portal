@@ -303,8 +303,8 @@ const proxima = indiceAtual >= 0 ? (sequencia ?? [])[indiceAtual + 1] : undefine
                   src={fonte.src}
                   title={aula.titulo}
                   className="absolute inset-0 size-full"
-                  referrerPolicy="no-referrer"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
                   allowFullScreen
                 />
                 {/* Camada que impede o aluno de sair do portal pelo título/logo do provedor.
